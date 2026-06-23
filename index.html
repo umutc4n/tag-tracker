@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tag — Gelir/Gider Takibi</title>
+  <link rel="stylesheet" href="tag.css">
+</head>
+<body>
+
+<!-- DOSYA BAĞLANTISI MODAL -->
+<div class="modal-overlay hidden" id="file-modal">
+  <div class="modal">
+    <div class="modal-icon">💾</div>
+    <h2>Veri Dosyası Seç</h2>
+    <p>
+      Verileriniz kalıcı olarak bir <strong>.json</strong> dosyasında saklanacak.<br>
+      Tarayıcı önbelleği temizlense bile verileriniz güvende kalır.
+    </p>
+    <div class="modal-btns">
+      <button class="modal-btn orange" onclick="connectNewFile()">📄 Yeni Dosya Oluştur</button>
+      <button class="modal-btn outline" onclick="openExistingFile()">📂 Mevcut Dosyayı Aç</button>
+      <button class="modal-btn outline" onclick="skipFileConnect()" style="font-size:12px;padding:8px">Şimdilik atla (geçici mod)</button>
+    </div>
+  </div>
+</div>
+
+<!-- ONAY MODAL -->
+<div class="modal-overlay hidden" id="confirm-modal">
+  <div class="modal" style="max-width:320px;text-align:center">
+    <div style="font-size:36px;margin-bottom:12px">🗑</div>
+    <p id="confirm-msg" style="color:var(--text);font-size:15px;margin-bottom:24px">Emin misiniz?</p>
+    <div style="display:flex;gap:10px">
+      <button class="modal-btn outline" style="flex:1" onclick="hideConfirm()">İptal</button>
+      <button class="modal-btn" style="flex:1;background:var(--red);color:white" onclick="onConfirmYes()">Evet, Sil</button>
+    </div>
+  </div>
+</div>
+
+<!-- AYARLAR MODAL -->
+<div class="modal-overlay hidden" id="settings-modal">
+  <div class="modal" style="text-align:left;max-width:480px">
+    <h2 style="margin-bottom:20px">⚙ Ayarlar</h2>
+
+    <div style="margin-bottom:24px">
+      <label class="ayar-section-label">Benzin Tüketim Katsayısı</label>
+      <div style="display:flex;align-items:center;gap:10px">
+        <input type="number" id="ayar-benzin-km" value="6" min="1" max="99" step="0.5" style="width:72px;text-align:center">
+        <span style="color:var(--muted)">₺ / km</span>
+        <span style="color:var(--muted);font-size:11px">(toplam km × bu değer = benzin maliyeti)</span>
+      </div>
+    </div>
+
+    <div style="margin-bottom:20px">
+      <label class="ayar-section-label">Gider Kategorileri</label>
+      <div id="ayar-kategori-liste" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px">
+        <input type="text" id="ayar-yeni-kategori" placeholder="Örn: 🔧 Bakım" style="flex:1"
+               onkeydown="if(event.key==='Enter')ayarKategoriEkle()">
+        <button class="btn btn-primary" onclick="ayarKategoriEkle()" style="white-space:nowrap">+ Ekle</button>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="modal-btn orange" style="flex:1" onclick="ayarlariKaydet()">✓ Kaydet</button>
+      <button class="modal-btn outline" style="flex:1" onclick="hideSettingsModal()">İptal</button>
+    </div>
+  </div>
+</div>
+
+
+<header>
+  <div class="header-top">
+    <div class="logo">
+      <div class="logo-icon">🛵</div>
+      Tag
+    </div>
+    <div class="header-right">
+      <button class="btn-icon" onclick="showSettingsModal()" title="Ayarlar">⚙</button>
+      <div class="date-nav">
+        <button onclick="shiftDay(-1)">‹</button>
+        <div id="dateDisplay" onclick="document.getElementById('dateInput').showPicker ? document.getElementById('dateInput').showPicker() : document.getElementById('dateInput').click()">
+          Yükleniyor...
+        </div>
+        <input type="date" id="dateInput" onchange="setDate(this.value)">
+        <button onclick="shiftDay(1)">›</button>
+        <button onclick="setDate(todayStr())" style="background:var(--orange-dim);border-color:var(--orange);color:var(--orange)">Bugün</button>
+      </div>
+    </div>
+  </div>
+  <div id="file-banner">
+    <div id="file-badge" class="file-badge disconnected" onclick="onBadgeClick()" style="cursor:default">
+      <div class="dot red"></div>
+      <span id="file-badge-text">Dosya bağlı değil</span>
+    </div>
+    <div class="file-actions">
+      <span id="save-indicator"></span>
+      <button class="file-btn secondary" id="btn-change-file" onclick="showFileModal()" style="display:none">Dosyayı Değiştir</button>
+      <button class="file-btn secondary" onclick="exportCSV()">⬇ CSV</button>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <!-- BOŞ SEFER TRACKER -->
+  <div class="bos-tracker" id="bos-tracker">
+    <div class="bos-tracker-row">
+      <div class="bos-tracker-info">
+        <div>
+          <div class="bos-tracker-label">
+            <span class="bos-tracker-dots"><span class="bos-dot" id="bos-dot"></span></span>
+            Boş Sefer Tracker
+          </div>
+          <div class="bos-km-display" id="bos-km-display">0.0 km</div>
+          <div class="bos-sure" id="bos-sure">GPS hazır</div>
+        </div>
+        <div style="border-left:1px solid var(--border);padding-left:16px">
+          <div style="font-size:11px;color:var(--muted)">Durum</div>
+          <div class="bos-hiz" id="bos-hiz">— km/h</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px">Bugün toplam boş</div>
+          <div style="font-size:13px;font-weight:700;color:var(--muted)" id="bos-gun-km">0.0 km</div>
+        </div>
+      </div>
+      <button class="bos-btn start" id="bos-btn" onclick="toggleBosSefer()">▶ Başlat</button>
+    </div>
+  </div>
+
+  <!-- ÖZET KARTLAR -->
+  <div class="summary-grid">
+    <div class="summary-card gelir">
+      <div class="summary-label">💰 Toplam Gelir</div>
+      <div class="summary-value" id="s-gelir">₺0</div>
+      <div class="summary-sub" id="s-musteri-count">0 müşteri</div>
+    </div>
+    <div class="summary-card benzin">
+      <div class="summary-label">⛽ Benzin</div>
+      <div class="summary-value" id="s-benzin">₺0</div>
+      <div class="summary-sub" id="s-km-total" style="margin-bottom:4px">0 km × ₺6 tüketim</div>
+      <div style="border-top:1px solid rgba(52,152,219,0.3);padding-top:6px;margin-top:4px;">
+        <div style="font-size:11px;color:#5dade2">⛽ Dolum</div>
+        <div style="font-size:14px;font-weight:700;color:#5dade2" id="s-benzin-dolum">₺0</div>
+      </div>
+    </div>
+    <div class="summary-card gider">
+      <div class="summary-label">💼 İş Giderleri</div>
+      <div class="summary-value" id="s-diger">₺0</div>
+      <div class="summary-sub" style="margin-bottom:4px">martı + net kara dahil</div>
+      <div style="border-top:1px solid rgba(231,76,60,0.25);padding-top:6px;margin-top:4px;">
+        <div style="font-size:11px;color:var(--muted)">👤 Kişisel</div>
+        <div style="font-size:14px;font-weight:700;color:var(--muted)" id="s-kisisel">₺0</div>
+      </div>
+    </div>
+    <div class="summary-card kar">
+      <div class="summary-label">✨ Net Kar</div>
+      <div class="summary-value" id="s-kar">₺0</div>
+      <div class="summary-sub" id="s-kar-sub">gelir − tüm giderler</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- SOL: MÜŞTERİ + GİDER -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div class="card">
+        <div class="card-title"><span>👤</span> <span id="musteri-form-title">Müşteri Ekle</span></div>
+        <div id="musteri-edit-banner" class="edit-banner" style="display:none">
+          ✏ Düzenleme modu — değişiklikleri yapıp Güncelle'ye bas
+          <button onclick="cancelEditMusteri()">✕ İptal</button>
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="flex:2">
+            <label>Müşteri Adı (opsiyonel)</label>
+            <input type="text" id="f-isim" placeholder="Örn: Ahmet, No:5..." onkeydown="if(event.key==='Enter')addMusteri()">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Mesafe (km)</label>
+            <input type="number" id="f-km" placeholder="0.0" step="0.1" min="0" onkeydown="if(event.key==='Enter')addMusteri()">
+          </div>
+          <div class="form-group">
+            <label>Ücret (₺)</label>
+            <input type="number" id="f-ucret" placeholder="0" min="0" onkeydown="if(event.key==='Enter')addMusteri()">
+          </div>
+          <div class="form-group" style="flex:0 0 auto;width:82px">
+            <label>Alış Saati</label>
+            <input type="time" id="f-saat" onkeydown="if(event.key==='Enter')addMusteri()">
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button class="btn btn-primary" id="musteri-submit-btn" onclick="addMusteri()">+ Ekle</button>
+          </div>
+        </div>
+        <div class="form-row" id="f-teslim-row" style="display:none">
+          <div class="form-group" style="flex:0 0 auto;width:82px">
+            <label>Teslim Saati</label>
+            <input type="time" id="f-teslim" onkeydown="if(event.key==='Enter')addMusteri()">
+          </div>
+        </div>
+        <div id="musteri-list" class="musteri-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>📦</span> <span id="gider-form-title">Gider Ekle</span></div>
+        <div id="gider-edit-banner" class="edit-banner" style="display:none">
+          ✏ Düzenleme modu — değişiklikleri yapıp Güncelle'ye bas
+          <button onclick="cancelEditGider()">✕ İptal</button>
+        </div>
+
+        <!-- Benzin otomatik -->
+        <div class="benzin-auto">
+          <div class="benzin-auto-label">⛽ Benzin <small style="opacity:0.6">(otomatik: toplam km × ₺6)</small></div>
+          <div class="benzin-auto-value" id="benzin-display">₺0</div>
+        </div>
+
+        <hr class="section">
+
+        <!-- Gider ekleme formu -->
+        <div class="form-row">
+          <div class="form-group" style="flex:0 0 auto;width:140px">
+            <label>Kategori</label>
+            <select id="g-kategori">
+              <option value="benzindolum">⛽ Benzin Dolumu</option>
+              <option value="market">🛒 Market</option>
+              <option value="yemek">🍔 Yemek</option>
+              <option value="marti">🛵 Martı</option>
+              <option value="diger">📝 Diğer</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Açıklama (opsiyonel)</label>
+            <input type="text" id="g-aciklama" placeholder="Migros, öğle yemeği..." onkeydown="if(event.key==='Enter')addGider()">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Tutar (₺)</label>
+            <input type="number" id="g-tutar" placeholder="0" min="0" onkeydown="if(event.key==='Enter')addGider()">
+          </div>
+          <div class="form-group" style="flex:0 0 auto;width:88px">
+            <label>Saat</label>
+            <input type="time" id="g-saat" onkeydown="if(event.key==='Enter')addGider()">
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <button class="btn btn-primary" id="gider-submit-btn" onclick="addGider()">+ Ekle</button>
+          </div>
+        </div>
+
+        <!-- Gider listesi -->
+        <div id="gider-list" class="musteri-list"></div>
+
+        <!-- Toplam gider -->
+        <div id="gider-toplam-bar" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+          <span style="color:var(--muted);font-size:13px;">Diğer giderler toplamı</span>
+          <span style="color:var(--red);font-weight:700;font-size:15px" id="gider-toplam">₺0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAĞ: GEÇMİŞ + TOPLAM -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div class="card" style="flex:1">
+        <div class="card-title" style="justify-content:space-between">
+          <span><span>📅</span> Geçmiş Günler</span>
+        </div>
+        <div id="gecmis-list" class="gecmis-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>📊</span> Dönem Özeti</div>
+        <div class="period-tabs">
+          <button class="period-tab active" onclick="switchPeriod('week', this)">Bu Hafta</button>
+          <button class="period-tab" onclick="switchPeriod('month', this)">Bu Ay</button>
+          <button class="period-tab" onclick="switchPeriod('all', this)">Tüm Zamanlar</button>
+        </div>
+        <div id="period-range-label" style="font-size:11px;color:var(--muted);margin:8px 0 12px;text-align:center;"></div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:13px;">Toplam Gelir</span>
+            <span style="color:var(--green);font-weight:700;font-size:15px" id="t-gelir">₺0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:13px;">⛽ Yakıt Tüketimi (km×₺6)</span>
+            <span style="color:var(--blue);font-weight:700;font-size:15px" id="t-benzin">₺0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:13px;">⛽ Benzin Dolumu</span>
+            <span style="color:#5dade2;font-weight:700;font-size:15px" id="t-dolum">₺0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:13px;">Diğer Giderler</span>
+            <span style="color:var(--red);font-weight:700;font-size:15px" id="t-diger">₺0</span>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-weight:700">Net Kar</span>
+            <span style="font-weight:800;font-size:18px" id="t-kar">₺0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:12px">Toplam km</span>
+            <span style="color:var(--muted);font-size:13px;font-weight:600" id="t-km">0 km</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:12px">Çalışılan Gün / Müşteri</span>
+            <span style="color:var(--muted);font-size:13px;font-weight:600" id="t-musteri">0 gün / 0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:12px">Günlük Ortalama</span>
+            <span style="color:var(--muted);font-size:13px;font-weight:600" id="t-avg">₺0 / gün</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="color:var(--muted);font-size:12px">⏱ Toplam Çalışma</span>
+            <span style="color:var(--muted);font-size:13px;font-weight:600" id="t-sure">—</span>
+          </div>
+        </div>
+        <div id="gunluk-liste" style="margin-top:14px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAAT ANALİZİ -->
+  <div class="card" style="margin-top:16px" id="saat-analiz-card">
+    <div class="card-title" style="justify-content:space-between">
+      <span><span>🕐</span> Zaman Analizi</span>
+    </div>
+    <div class="saat-period-tabs">
+      <button class="saat-period-tab active" onclick="switchSaatPeriod('all',this)">Tüm Zamanlar</button>
+      <button class="saat-period-tab" onclick="switchSaatPeriod('month',this)">Bu Ay</button>
+      <button class="saat-period-tab" onclick="switchSaatPeriod('week',this)">Bu Hafta</button>
+      <button class="saat-period-tab" onclick="switchSaatPeriod('day',this)">Bugün</button>
+    </div>
+    <div id="zaman-stats" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" id="analiz-grid">
+      <div>
+        <div class="analiz-baslik">🟠 Yolculuklar & Boşluklar</div>
+        <div id="yogun-liste"></div>
+      </div>
+      <div>
+        <div class="analiz-baslik">🔵 Boş Sefer Oturumları</div>
+        <div id="bos-oturum-liste"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/data.js"></script>
+<script src="js/calc.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/gps.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

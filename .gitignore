@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Data files (user-specific, not part of the project)
+*.json
+
+# Logs
+*.log
+
+# Editor directories
+.vscode/
+.idea/
